@@ -1,0 +1,12 @@
+{
+  "name": "ink-riot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve public",
+    "test": "node test/smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,174 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="A black and white manga rhythm game with bursts of colour. Drop in a song and play its beat."><meta name="robots" content="noindex"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-title" content="Ink Riot"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png"><style>[hidden]{display:none!important}</style>
+<title>Ink Riot</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#0b0b0c;--paper:#fff;--tone:#d9d9dc;--mid:#5c5c62;--pink:#ff2e88;--yellow:#ffd400;--cyan:#00bdf2;--orange:#ff6a13;
+--disp:"Dela Gothic One","Noto Sans CJK JP",Impact,sans-serif;--body:"Zen Kaku Gothic New","Noto Sans CJK JP",system-ui,sans-serif;
+--dots:radial-gradient(circle at 50% 50%,var(--ink) 27%,transparent 30%) 0 0/7px 7px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 16px/1.5 var(--body);overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--disp);font-weight:400;line-height:1.05;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:4px solid var(--pink);outline-offset:3px}
+button{cursor:pointer;background:var(--paper);border:3px solid var(--ink);min-height:44px;padding:6px 16px;font-weight:700;border-radius:0}
+button:hover{background:var(--ink);color:var(--paper)}
+.go{background:var(--ink);color:var(--paper);font-family:var(--disp);font-weight:400;font-size:20px;padding:10px 26px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.go:hover{background:var(--pink);color:var(--ink)}
+.go:focus-visible{outline-offset:-7px;outline-color:var(--yellow)}
+button:disabled{background:var(--tone);color:var(--mid);cursor:default}
+small,.sm{font-size:14px;color:var(--mid)}
+a{color:inherit}
+input[type=text],textarea{width:100%;border:3px solid var(--ink);background:var(--paper);padding:10px 14px;min-height:52px;border-radius:0;font-size:17px;font-weight:700}
+input::placeholder,textarea::placeholder{color:#6a6a70;font-weight:500}
+/* title */
+#title{min-height:100%;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);background:var(--paper)}
+.cover{position:relative;overflow:hidden;background:var(--ink);clip-path:polygon(0 0,100% 0,calc(100% - 9vw) 100%,0 100%);min-height:600px}
+.cover>svg{position:absolute;inset:0;width:100%;height:100%;clip-path:polygon(0 0,calc(100% - 11px) 0,calc(100% - 9vw - 11px) 100%,0 100%)}
+.side{padding:clamp(20px,4vh,52px) max(4vw,16px,env(safe-area-inset-right,0px)) 28px 8px;display:flex;flex-direction:column;gap:20px;justify-content:center}
+.logo{display:block;width:calc(100% + 13vw);max-width:none;margin-left:-13vw;position:relative;z-index:2;overflow:visible}
+.linkrow{display:flex;gap:0}.linkrow input{flex:1;border-right:0;min-height:60px}.linkrow .go{clip-path:none;flex:none}
+.msg:empty{display:none}.msg{min-height:1.5em;font-weight:700}.msg.bad{background:var(--yellow);padding:8px 12px}
+.drop{border:4px dashed var(--ink);padding:20px 22px;display:flex;align-items:center;gap:20px;cursor:pointer;font-weight:700;min-height:104px}
+.drop.over{background:var(--yellow)}.drop:hover{background:#f1f1f2}
+.drop b{font:400 clamp(21px,2.1vw,27px)/1.15 var(--disp);display:block}.drop small{display:block;font-weight:500;margin-top:4px}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:4px solid var(--pink);outline-offset:3px}
+.tracks{display:grid;border-top:4px solid var(--ink)}
+.tracks button{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;text-align:left;border:0;border-bottom:2px solid var(--ink);padding:9px 4px}
+.tracks b{font-family:var(--disp);font-weight:400;font-size:19px;line-height:1.15;display:block}
+.tracks button:hover small{color:#ddd}
+.tracks svg{width:40px;height:40px}
+.saved{display:grid;grid-template-columns:minmax(0,1fr) 48px;border-bottom:2px solid var(--ink)}.tracks .saved button{border:0}.tracks .saved button+button{display:block;padding:0;text-align:center;font-size:18px}.saved b{overflow-wrap:anywhere}
+/* setup */
+#setup{min-height:100%;padding:max(20px,env(safe-area-inset-top,0px)) max(5vw,16px,env(safe-area-inset-right,0px)) 48px max(5vw,16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:1060px;margin:auto}
+.head{background:var(--ink);color:var(--paper);margin:16px 0 22px;padding:26px clamp(16px,4vw,44px) 34px;clip-path:polygon(0 0,100% 0,100% calc(100% - 22px),0 100%)}
+.head h2{font-size:clamp(30px,5.4vw,52px);overflow-wrap:anywhere}.head p{font-weight:700;margin-top:6px}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 40px}
+.cols h3{font-size:21px;margin-bottom:10px}
+.pick{display:grid;gap:10px}.row{display:flex;flex-wrap:wrap;gap:10px}
+.opt{position:relative;display:block;border:3px solid var(--ink);padding:11px 15px;cursor:pointer;font-weight:700}
+.opt input{position:absolute;opacity:0}.opt small{display:block;font-weight:500}
+.opt:has(:checked){background:var(--ink);color:var(--paper);box-shadow:7px 7px 0 var(--yellow)}.opt:has(:checked) small{color:#d8d8da}
+.opt:has(:focus-visible){outline:4px solid var(--pink);outline-offset:3px}
+.row .opt{flex:1;text-align:center}
+.block{margin-bottom:24px}
+.lyr{position:relative;border:3px solid var(--ink);max-height:210px;overflow:auto;padding:12px 16px;font-weight:700}
+.lyr p.no{color:var(--mid)}
+details{margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:32px}
+select{border:3px solid var(--ink);background:var(--paper);min-height:44px;padding:4px 10px;border-radius:0;font-weight:700;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--ink);height:32px}
+/* play */
+#play{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,.8fr) minmax(330px,1.15fr) minmax(0,1.05fr);gap:12px;background:var(--paper);padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));touch-action:none;user-select:none;-webkit-user-select:none}
+#play.circles{grid-template-columns:minmax(0,.55fr) minmax(330px,1.9fr) minmax(0,.9fr)}
+.pan{border:5px solid var(--ink);position:relative;overflow:hidden;background:var(--paper)}
+.hero{display:grid;grid-template-rows:auto 1fr auto}
+.hud{padding:12px 16px;border-bottom:5px solid var(--ink)}
+.hud b{font:400 clamp(24px,2.7vw,40px)/1 var(--disp);display:block;font-variant-numeric:tabular-nums}
+.stage{position:relative;overflow:hidden;background:var(--ink)}.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.meter{height:34px;border-top:5px solid var(--ink);position:relative;background:var(--paper)}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;background:var(--dots)}
+.meter span{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:14px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff,0 0 5px #fff}
+.fever .meter i{background:linear-gradient(90deg,var(--pink),var(--orange),var(--yellow),var(--cyan))}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lyrics{display:flex;flex-direction:column}
+.lhead{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:5px solid var(--ink);padding:6px 8px 6px 14px}
+.lhead strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lhead button{padding:0 11px;min-height:44px;min-width:44px;flex:none}
+#lines{flex:1;overflow:hidden;padding:18px 16px;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2.6vh,26px);font-weight:700;font-size:clamp(16px,1.75vw,27px);line-height:1.3}
+#lines .past{color:#8b8b90}#lines .next{color:var(--ink)}
+#lines .now{background:var(--yellow);font-weight:900;padding:7px 12px;margin-inline:-12px}
+#field{container-type:size}
+#kara{position:absolute;z-index:3;top:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 14px);pointer-events:none;text-align:center;text-wrap:balance;background:var(--ink);color:#fff;font:400 clamp(20px,6.4cqw,40px)/1.16 var(--disp);padding:13px 22px 16px;clip-path:polygon(0 6px,34% 0,67% 5px,100% 0,calc(100% - 6px) 52%,100% calc(100% - 4px),58% 100%,22% calc(100% - 6px),0 100%,5px 45%)}
+#kara .on{color:var(--c)}
+#kara.soon{background:#fff;color:var(--mid);clip-path:none;border:4px solid var(--ink);padding:8px 16px 10px;font-size:clamp(17px,4.8cqw,28px)}#kara.soon b{display:block;color:var(--ink);font-weight:400;letter-spacing:.3em;margin-right:-.3em}
+#kara.wait{font-size:17px;padding:6px 14px 7px}
+.lyr.live p{cursor:pointer;padding:3px 10px;margin-inline:-10px}.lyr.live p:hover{background:#f1f1f2}.lyr p.now{background:var(--yellow);font-weight:900}
+.nudge{display:flex;align-items:center;justify-content:center;gap:8px;border-top:3px solid var(--ink);padding:6px;font-size:14px;font-weight:700}
+.nudge button{padding:0 14px;min-height:44px}
+.over{position:absolute;inset:0;background:rgba(255,255,255,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:22px;text-align:center;z-index:5}
+.over h2{font-size:clamp(28px,3.4vw,44px)}.over p{max-width:34ch;font-weight:700}
+/* result */
+#result{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--paper)}
+.grade{background:var(--ink);position:relative;overflow:hidden;clip-path:polygon(0 0,100% 0,calc(100% - 7vw) 100%,0 100%);min-height:320px}
+.grade svg{position:absolute;inset:0;width:100%;height:100%;clip-path:polygon(0 0,calc(100% - 11px) 0,calc(100% - 7vw - 11px) 100%,0 100%)}
+.sum{padding:32px max(5vw,16px,env(safe-area-inset-right,0px)) 32px 20px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+.sum h2{font-size:clamp(28px,4vw,46px);overflow-wrap:anywhere}
+.big{font:400 clamp(44px,7vw,88px)/1 var(--disp)}
+.bars{display:grid;gap:7px}.bars div{display:grid;grid-template-columns:74px 1fr 46px;gap:10px;align-items:center;font-weight:700}
+.bars i{height:20px;display:block;border:3px solid var(--ink);min-width:3px}
+.load{position:fixed;inset:0;background:var(--ink);color:#fff;display:grid;place-content:center;text-align:center;gap:18px;z-index:20;padding:24px}
+.load h2{font-size:clamp(34px,7vw,64px)}.load div{height:22px;border:3px solid #fff;width:min(420px,80vw)}.load i{display:block;height:100%;width:0;background:#fff}
+/* hero drawing */
+.girl .m,.girl .f{display:none}.girl.miss .n,.girl.fev .n{display:none}.girl.miss .m,.girl.fev .f{display:inline}
+.girl .head-g{transform-origin:300px 520px;transition:transform .09s}
+@media(max-width:900px){
+ #title{grid-template-columns:minmax(0,1fr)}.cover{min-height:0;height:44vh;min-height:290px;clip-path:polygon(0 0,100% 0,100% calc(100% - 46px),0 100%)}.cover>svg{clip-path:polygon(0 0,100% 0,100% calc(100% - 54px),0 calc(100% - 8px))}
+ .logo{width:100%;margin:-74px 0 0}.side{padding:0 max(5vw,16px) 32px;justify-content:start}
+ .cols{grid-template-columns:minmax(0,1fr)}
+ #setup{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}#start{position:fixed;z-index:4;left:max(5vw,16px);right:max(5vw,16px);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:auto!important;min-height:68px!important}
+ #play,#play.circles{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,34%) minmax(0,1fr)}
+ #play .hero{grid-column:2;grid-row:1}#play .field{grid-column:1;grid-row:1/3}#play .lyrics{grid-column:2;grid-row:2}
+ .hud{padding:8px 10px}.meter{height:26px}
+}
+@media(max-width:600px){
+ #play,#play.circles{grid-template-columns:minmax(0,1fr) 128px;grid-template-rows:138px minmax(0,1fr);gap:8px;padding:max(8px,env(safe-area-inset-top,0px)) 8px max(8px,env(safe-area-inset-bottom,0px))}
+ #play .lyrics{grid-column:1;grid-row:1}#play .hero{grid-column:2;grid-row:1}#play .field{grid-column:1/3;grid-row:2}
+ #lines{display:none}.lyrics{justify-content:space-between}
+ .lhead{padding:0 0 0 8px;border-width:3px;font-size:14px}.lhead button{border-width:0 0 0 3px}.nudge{padding:4px;border:0}.nudge button{padding:0 10px}.pan{border-width:4px}
+ .hud{border-width:3px;padding:6px 8px}.hud b{font-size:20px}.meter{border-width:3px}.hud small{font-size:13px}
+ #result{grid-template-columns:minmax(0,1fr)}.grade{clip-path:polygon(0 0,100% 0,100% calc(100% - 34px),0 100%);height:42vh}.grade svg{clip-path:polygon(0 0,100% 0,100% calc(100% - 42px),0 calc(100% - 8px))}.sum{padding:8px max(5vw,16px) 32px}
+}
+</style>
+</head><body>
+
+<main id="title">
+ <div class="cover" id="cover"></div>
+ <div class="side">
+  <h1 aria-label="Ink Riot"><svg class="logo" viewBox="0 0 700 250" aria-hidden="true"><g id="logosplat"></g>
+   <g font-family="Dela Gothic One,Noto Sans CJK JP,Impact,sans-serif" font-size="142" transform="skewX(-8) rotate(-3 350 125)" paint-order="stroke" stroke-linejoin="round">
+    <g stroke="#0b0b0c" stroke-width="34"><text x="44" y="122" textLength="300" lengthAdjust="spacingAndGlyphs">INK</text><text x="178" y="240" textLength="490" lengthAdjust="spacingAndGlyphs">RIOT!</text></g>
+    <g fill="#fff" stroke="#fff" stroke-width="2"><text x="44" y="122" textLength="300" lengthAdjust="spacingAndGlyphs">INK</text><text x="178" y="240" textLength="490" lengthAdjust="spacingAndGlyphs">RIOT!</text></g></g></svg></h1>
+  <label class="drop" id="drop"><input type="file" id="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac"><svg width="52" height="52" style="flex:none" viewBox="0 0 34 34" aria-hidden="true"><path d="M13 26V7l16-4v18" fill="none" stroke="#0b0b0c" stroke-width="4"/><ellipse cx="8.500" cy="26.500" rx="6" ry="5"/><ellipse cx="24.500" cy="21.500" rx="6" ry="5"/></svg><span><b>Drop your song here</b><small>MP3, M4A, WAV or FLAC. The game reads the beat and finds the lyrics.</small></span></label>
+  <p class="msg sm" id="say" role="status"></p>
+  <div id="mine" hidden><p style="font-weight:900;margin-bottom:6px">Your songs</p><div class="tracks" id="songs"></div></div>
+  <div><p style="font-weight:900;margin-bottom:6px">Or play an Ink Riot original</p><div class="tracks" id="tracks"></div></div>
+ </div>
+</main>
+
+<main id="setup" hidden><div class="wrap">
+ <button id="back">Back</button>
+ <div class="head"><h2 id="s-title"></h2><p id="s-artist"></p></div>
+ <div class="cols"><div>
+  <div class="block" id="b-ver" hidden><h3>Which one is it?</h3><div class="row" id="versions"></div></div>
+  <div class="block" id="b-src"><h3>Where the sound comes from</h3><div class="pick" id="srcs">
+    <label class="opt"><input type="radio" name="src" value="file"><span id="filelab">My audio file</span><small>Best result. The game reads the real beat from the recording.</small></label>
+    <label class="opt"><input type="radio" name="src" value="remix">Custom Ink Riot track<small>The game writes a new tune for these lyrics, with a synth voice.</small></label>
+  </div></div>
+  <div class="block"><h3>Lyrics</h3><p class="sm" id="lyrmsg" role="status" style="margin-bottom:8px"></p><div class="lyr" id="lyrprev" tabindex="0" aria-label="Lyrics preview"></div>
+   <div class="row" style="margin-top:10px"><button id="hear" hidden>Check the timing</button></div><p class="sm" id="heartip" hidden style="margin-top:8px">Words early or late? Tap a line at the moment you hear it.</p>
+   <div class="row" style="margin-top:10px"><span id="wbox" hidden style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><label class="sm" for="lang">Song language<br><select id="lang"><option value="english">English</option><option value="spanish">Spanish</option><option value="arabic">Arabic</option><option value="french">French</option><option value="portuguese">Portuguese</option><option value="italian">Italian</option><option value="german">German</option><option value="japanese">Japanese</option><option value="korean">Korean</option><option value="hindi">Hindi</option><option value="turkish">Turkish</option></select></label><button id="whisper">Transcribe from my file</button></span></div>
+   <form id="find" style="margin-top:12px"><label for="q" style="font-weight:700">Wrong lyrics? Search by song and artist</label><div class="linkrow"><input type="text" id="q" autocomplete="off"><button class="go" id="qgo">Search</button></div></form>
+   <details><summary>Paste lyrics instead</summary><textarea id="paste" rows="5" placeholder="Plain lines, or timed lines like [00:12.50] words"></textarea><button id="pastego" style="margin-top:8px">Use these lyrics</button></details></div>
+ </div><div>
+  <div class="block"><h3>Game</h3><div class="row" id="modes">
+    <label class="opt"><input type="radio" name="mode" value="tiles" checked>Tiles<small>Four falling lanes</small></label>
+    <label class="opt"><input type="radio" name="mode" value="circles">Circles<small>Click as rings close</small></label></div></div>
+  <div class="block"><h3>Difficulty</h3><div class="row">
+    <label class="opt"><input type="radio" name="diff" value="0">Easy</label><label class="opt"><input type="radio" name="diff" value="1" checked>Normal</label><label class="opt"><input type="radio" name="diff" value="2">Hard</label></div></div>
+  <div class="block"><h3>Note speed</h3><div class="row"><label class="opt"><input type="radio" name="speed" value="1.35">Slow</label><label class="opt"><input type="radio" name="speed" value="1" checked>Normal</label><label class="opt"><input type="radio" name="speed" value="0.72">Fast</label></div></div>
+  <div class="block"><h3>Hit sound</h3><div class="row"><label class="opt"><input type="radio" name="tick" value="1" checked>On</label><label class="opt"><input type="radio" name="tick" value="0">Off</label></div></div>
+  <div class="block"><h3><label for="offset">Timing</label></h3><input type="range" id="offset" min="-200" max="300" step="5" value="0"><p class="sm" id="offlab"></p></div>
+  <button class="go" id="start" style="width:100%;font-size:30px;min-height:84px">Play</button>
+  <p class="sm" id="howto" style="margin-top:12px"></p>
+ </div></div></div></main>
+
+<main id="play" hidden>
+ <section class="pan hero" aria-label="Score"><div class="hud"><small>Score</small><b id="score">0</b></div><div class="stage" id="stage"></div><div class="meter"><i id="mbar"></i><span id="mlab">Ink</span></div></section>
+ <section class="pan field" id="field" aria-label="Playfield"><canvas id="cv"></canvas><div id="kara" aria-hidden="true" hidden></div><div class="over" id="over" hidden></div></section>
+ <section class="pan lyrics" aria-label="Lyrics"><div class="lhead"><strong id="p-title"></strong><button id="pause">Pause</button></div><div id="lines"></div>
+  <div class="nudge"><button id="n-">Earlier</button><span>Lyrics</span><button id="n+">Later</button></div></section>
+</main>
+
+<main id="result" hidden><div class="grade" id="grade"></div><div class="sum"><h2 id="r-title"></h2><div><div class="big" id="r-score"></div><p id="r-best" style="font-weight:700"></p></div><div class="bars" id="r-bars"></div><p id="r-combo" style="font-weight:700"></p><button id="r-fix" hidden style="background:var(--yellow)"></button><div class="row"><button class="go" id="again">Play again</button><button id="r-set">Change settings</button><button id="r-home">Pick a song</button></div></div></main>
+<div class="load" id="load" hidden role="status"><h2 id="loadt">Inking</h2><div><i id="loadb"></i></div></div>
+<script src="/art.js"></script><script src="/play.js"></script></body></html>
