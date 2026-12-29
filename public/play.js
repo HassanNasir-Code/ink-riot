@@ -35,7 +35,7 @@ async function lookUp(fname,tag,dur){const T=bare(tag.title),A=lead(tag.artist),
  const known=new Set(ws([T,A,all,spread1].join(' '))),pool=new Map();let best=[],fail=0;const part=(w,s)=>w.length?w.filter(x=>s.has(x)).length/w.length:0;
  const add=r=>{for(const x of r||[])pool.set(x.id,x);const by=new Map(),n={};for(const x of pool.values()){const a=(x.artistName||'').toLowerCase();n[a]=(n[a]||0)+1}
   for(const x of pool.values()){const t=ws(bare(x.trackName)||x.trackName),a=ws(lead(x.artistName)),tc=part(t,known),ac=part(a,known),kc=part([...known],new Set([...t,...a,...ws(x.artistName)])),d=dur&&x.duration?Math.abs(x.duration-dur):0;
-   const s=3*tc+2*ac+2*kc+(x.syncedLyrics?2:x.plainLyrics?.5:-3)+(x.hasWordSync?.5:0)+n[(x.artistName||'').toLowerCase()]/pool.size-Math.min(3,d/5),ok=tc>=.6&&(ac>=.5||kc>=.7),k=a.join()+'|'+t.join(),o=by.get(k);if(!o||s>o.s)by.set(k,{x,s,ok,d})}
+   const s=3*tc+2*ac+2*kc+(x.syncedLyrics?2:x.plainLyrics?.5:-3)+(x.hasWordSync?.5:0)+n[(x.artistName||'').toLowerCase()]/pool.size-Math.min(3,d/5),ok=tc>=.6&&(ac>=.5||kc>=.7)||tc===1&&t.length>1&&d<3,k=a.join()+'|'+t.join(),o=by.get(k);if(!o||s>o.s)by.set(k,{x,s,ok,d})}
   best=[...by.values()].sort((a,b)=>b.ok-a.ok||b.s-a.s)};
  for(const q of Q){try{add(await lrclib('search?q='+encodeURIComponent(q)))}catch{fail++;continue}
   const b=best[0];if(b?.ok&&b.x.syncedLyrics&&b.d<4)break}
