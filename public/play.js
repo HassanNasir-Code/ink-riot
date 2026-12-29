@@ -17,8 +17,8 @@ const tidy=s=>(s||'').replace(/\s*[([][^)\]]*(official|video|audio|lyric|visuali
 function parseLRC(s){const o=[];let off=0;for(const ln of(s||'').split(/\r?\n/)){const f=ln.match(/^\[offset:\s*([+-]?\d+)/i);if(f)off=f[1]/1000;const ts=[...ln.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!ts.length)continue;const text=ln.replace(/\[[^\]]*\]|<\d+:[\d.]+>/g,'').trim();for(const t of ts)o.push({t:Math.max(0,+t[1]*60+ +t[2].replace(':','.')-off),text})}return o.sort((a,b)=>a.t-b.t)}
 const spread=(s,dur)=>{const L=s.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/^\[.*\]$/.test(x)),a=Math.min(12,dur*.08),k=(dur*.94-a)/Math.max(1,L.length);return L.map((text,i)=>({t:a+i*k,text}))};
 /* LRCLIB asks apps to name themselves, and to wait when it says so. Phones often share an address, so waiting is normal. */
-async function lrclib(path){for(let i=0;i<7;i++){let r=null;const c=new AbortController(),k=setTimeout(()=>c.abort(),14000);
-  try{r=await fetch('https://lrclib.net/api/'+path,{signal:c.signal,headers:{'X-User-Agent':'Ink Riot (https://github.com/HassanNasir-Code/ink-riot)'}});if(r.ok)return await r.json()}catch(e){if(i>1)throw e}finally{clearTimeout(k)}
+async function lrclib(path){let named=true;for(let i=0;i<7;i++){let r=null;const c=new AbortController(),k=setTimeout(()=>c.abort(),14000);
+  try{r=await fetch('https://lrclib.net/api/'+path,{signal:c.signal,headers:named?{'X-User-Agent':'Ink Riot (https://github.com/HassanNasir-Code/ink-riot)'}:{}});if(r.ok)return await r.json()}catch(e){named=false;if(i>1)throw e}finally{clearTimeout(k)}
   if(r&&r.status!==429&&r.status<500)return null;
   await new Promise(z=>setTimeout(z,Math.min(10,+r?.headers.get('retry-after')||1)*(1+Math.random()*.3)*1000))}
  throw new Error('busy')}
