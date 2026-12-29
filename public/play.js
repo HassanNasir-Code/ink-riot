@@ -13,13 +13,34 @@ async function wake(){loud();audio();if(await moving(700))return true;try{AC.clo
 let shut=/claude/.test(location.hostname);document.addEventListener('securitypolicyviolation',e=>{if(/connect|script/.test(e.effectiveDirective))shut=true});
 const nonet=()=>shut?'Lyrics are blocked in this window. Your internet is fine. Open the game from its own web link to get lyrics. You can still play, or paste lyrics below.':'Can\'t reach the lyrics library right now. You can still play, or paste lyrics below.';
 const say=t=>{$('say').textContent=t;$('say').className=t?'msg bad':'msg'};
-async function getJSON(u,ms=9000){const c=new AbortController(),k=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Object.assign(new Error('http '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(k)}}
 const tidy=s=>(s||'').replace(/\s*[([][^)\]]*(official|video|audio|lyric|visuali|remaster|\bm\/?v\b|\bhd\b|\b4k\b|feat|ft\.)[^)\]]*[)\]]/gi,'').replace(/\s+-\s+(\d{4} )?remaster.*$/i,'').replace(/ - Topic$/,'').trim();
 function parseLRC(s){const o=[];let off=0;for(const ln of(s||'').split(/\r?\n/)){const f=ln.match(/^\[offset:\s*([+-]?\d+)/i);if(f)off=f[1]/1000;const ts=[...ln.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];if(!ts.length)continue;const text=ln.replace(/\[[^\]]*\]|<\d+:[\d.]+>/g,'').trim();for(const t of ts)o.push({t:Math.max(0,+t[1]*60+ +t[2].replace(':','.')-off),text})}return o.sort((a,b)=>a.t-b.t)}
 const spread=(s,dur)=>{const L=s.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/^\[.*\]$/.test(x)),a=Math.min(12,dur*.08),k=(dur*.94-a)/Math.max(1,L.length);return L.map((text,i)=>({t:a+i*k,text}))};
-async function findLyrics(id,dur){const enc=encodeURIComponent,tries=[],exact=id.title&&id.artist&&dur?getJSON(`https://lrclib.net/api/get?track_name=${enc(id.title)}&artist_name=${enc(id.artist)}&duration=${Math.round(dur)}`,14000).catch(()=>null):null;if(id.title&&id.artist)tries.push(`track_name=${enc(id.title)}&artist_name=${enc(id.artist)}`);if(id.title)tries.push(`track_name=${enc(id.title)}`);tries.push('q='+enc(id.q||[id.title,id.artist].filter(Boolean).join(' ')));
- for(const q of tries){const r=await getJSON('https://lrclib.net/api/search?'+q,14000),x=await exact;if(x&&Array.isArray(r))r.unshift(x);if(Array.isArray(r)&&r.length)return rank(r,dur)}return[]}
-function rank(r,dur){const by=new Map();for(const x of r){const s=(x.syncedLyrics?4:x.plainLyrics?1:0)+(x.hasWordSync?1:0)-(dur&&x.duration?Math.min(5,Math.abs(x.duration-dur)/2):0),k=(x.artistName||'').toLowerCase()+'|'+tidy(x.trackName).toLowerCase(),o=by.get(k);if(!o||s>o.s)by.set(k,{x,s})}const v=[...by.values()];return(dur?v.sort((a,b)=>b.s-a.s):v).map(o=>o.x).slice(0,8)}
+/* LRCLIB asks apps to name themselves, and to wait when it says so. Phones often share an address, so waiting is normal. */
+async function lrclib(path){for(let i=0;i<7;i++){let r=null;const c=new AbortController(),k=setTimeout(()=>c.abort(),14000);
+  try{r=await fetch('https://lrclib.net/api/'+path,{signal:c.signal,headers:{'X-User-Agent':'Ink Riot (https://github.com/HassanNasir-Code/ink-riot)'}});if(r.ok)return await r.json()}catch(e){if(i>1)throw e}finally{clearTimeout(k)}
+  if(r&&r.status!==429&&r.status<500)return null;
+  await new Promise(z=>setTimeout(z,Math.min(10,+r?.headers.get('retry-after')||1)*(1+Math.random()*.3)*1000))}
+ throw new Error('busy')}
+const ws=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').match(/[\p{L}\p{N}]+/gu)||[];
+/* what a downloaded file's name says once the site names, video labels, bitrates and features are gone */
+const bare=s=>{s=(s||'').replace(/\s*[([{][^)\]}]*[)\]}]/g,' ').replace(/\s+(feat|ft|featuring)\b.*?(?=\s+[-–—]\s+|$)/gi,'');for(let i=0;i<4;i++)s=s.replace(/[\s-]+((official\s+)?((music|lyrics?)\s+)?(video|audio|visuali[sz]er|clip|m\/?v)|official|lyrics?|hd|hq|4k|explicit|\d{2,3}\s?kbps)\s*$/i,'');return s.replace(/\s+/g,' ').trim()};
+const lead=s=>bare(s).replace(/vevo$/i,'').replace(/ - Topic$/i,'').split(/\s*[,;\/&]\s*|\s+x\s+/i)[0];
+function nameParts(f){let s=f.replace(/\.\w{2,4}$/,'').replace(/[-_ ][\w-]{11}-\d+k(-\d+)?$/,'').replace(/\s*\(\d+\)$/,'').replace(/_/g,' ').trim();if(!/\s/.test(s))s=s.replace(/[-.+]/g,' ');
+ s=s.replace(/^\W*(www\.)?[\w-]+\.(com|net|io|is|org|info|app|cc|co|me|to|mobi|biz|in|nu|fm)\b\W*/i,'').replace(/^(0\d|\d{1,3}(?=[.)]|\s+-\s))[\s.)-]+/,'').replace(/\s*[|｜].*$/,'');
+ return s.split(/\s+[-–—]\s+/).map(bare).filter(Boolean)}
+/* find the song from its tags and file name; the best match comes first */
+async function lookUp(fname,tag,dur){const T=bare(tag.title),A=lead(tag.artist),P=nameParts(fname),all=P.join(' '),spread1=all.replace(/([a-z])([A-Z])/g,'$1 $2');
+ const Q=[T&&A&&`${A} ${T}`,all,P.length>1&&`${lead(P[0])} ${P[1]}`,spread1,T,P.length>1&&P.at(-1)].filter(q=>q&&!/^(audio|video|videoplayback|track|untitled|recording|voice|song|music|download|file|new)[\s\d]*$/i.test(q)).filter((q,i,a)=>a.findIndex(x=>ws(x).join()===ws(q).join())===i).slice(0,5);
+ const known=new Set(ws([T,A,all,spread1].join(' '))),pool=new Map();let best=[],fail=0;const part=(w,s)=>w.length?w.filter(x=>s.has(x)).length/w.length:0;
+ const add=r=>{for(const x of r||[])pool.set(x.id,x);const by=new Map(),n={};for(const x of pool.values()){const a=(x.artistName||'').toLowerCase();n[a]=(n[a]||0)+1}
+  for(const x of pool.values()){const t=ws(bare(x.trackName)||x.trackName),a=ws(lead(x.artistName)),tc=part(t,known),ac=part(a,known),kc=part([...known],new Set([...t,...a,...ws(x.artistName)])),d=dur&&x.duration?Math.abs(x.duration-dur):0;
+   const s=3*tc+2*ac+2*kc+(x.syncedLyrics?2:x.plainLyrics?.5:-3)+(x.hasWordSync?.5:0)+n[(x.artistName||'').toLowerCase()]/pool.size-Math.min(3,d/5),ok=tc>=.6&&(ac>=.5||kc>=.7),k=a.join()+'|'+t.join(),o=by.get(k);if(!o||s>o.s)by.set(k,{x,s,ok,d})}
+  best=[...by.values()].sort((a,b)=>b.ok-a.ok||b.s-a.s)};
+ for(const q of Q){try{add(await lrclib('search?q='+encodeURIComponent(q)))}catch{fail++;continue}
+  const b=best[0];if(b?.ok&&b.x.syncedLyrics&&b.d<4)break}
+ const b=best.find(o=>o.ok&&(o.x.syncedLyrics||o.x.plainLyrics));return{cand:best.slice(0,8).map(o=>o.x),pick:b?.x,off:!best.length&&fail>0,title:tidy(tag.title)||P.at(-1)||fname,artist:tag.artist||(P.length>1?P[0]:'')}}
+
 /* exact word timings, for the songs that have them */
 async function wordLines(x){if(!x.hasWordSync||!x.lyricsfile)return null;
  try{const y=(await import('https://cdn.jsdelivr.net/npm/js-yaml@4.3.3/dist/js-yaml.mjs')).load(x.lyricsfile),o=[];
@@ -27,8 +48,8 @@ async function wordLines(x){if(!x.hasWordSync||!x.lyricsfile)return null;
    const text=w.length?w.map(k=>k.x.trim()).join(' '):String(l.text??'').trim();if(text)o.push({t:l.start_ms/1000,end:l.end_ms/1000,text,words:w.length?w.map(k=>k.t):null})}
   return o.length?o:null}catch{return null}}
 async function useRecord(x){const s=song;s.title=tidy(x.trackName||x.name)||s.title;s.artist=x.artistName||s.artist;s.remix=null;s.lo=null;wk?.terminate();$('whisper').disabled=false;
- const off=x.duration&&s.file?Math.round(x.duration-s.file.duration):0,warn=Math.abs(off)>2?` They come from a version ${Math.abs(off)} seconds ${off>0?'longer':'shorter'}, so check the timing.`:'';
- if(x.syncedLyrics){const w=await wordLines(x);s.lines=w||parseLRC(x.syncedLyrics);s.timed=true;s.lyr=(w?'Timed word by word, from LRCLIB, a free community library.':'Timed line by line, from LRCLIB, a free community library.')+warn}
+ const off=x.duration&&s.file?Math.round(x.duration-s.file.duration):0,far=Math.abs(off)>8,warn=Math.abs(off)>2?` They come from a version ${Math.abs(off)} seconds ${off>0?'longer':'shorter'}, so check the timing.`:'';
+ if(x.syncedLyrics){const w=await wordLines(x);s.lines=w||parseLRC(x.syncedLyrics);s.timed=!far;s.lyr=(w?'Timed word by word, from LRCLIB, a free community library.':'Timed line by line, from LRCLIB, a free community library.')+warn}
  else if(x.plainLyrics){s.lines=spread(x.plainLyrics,s.dur||200);s.timed=false;s.lyr='LRCLIB has the words but no timings, so the lines are spaced evenly.'}
  else{s.lines=[];s.timed=false;s.lyr=x.instrumental?'This one is listed as instrumental.':'No lyrics listed for this version.'}}
 /* when each word is sung: known times first, otherwise shared out by syllables */
@@ -51,7 +72,7 @@ function align(lines,heard){const A=[];lines.forEach((l,i)=>l.text.split(/\s+/).
 const fit=()=>{if(song.file&&!song.timed)transcribe()};
 
 $('find').onsubmit=async e=>{e.preventDefault();const s=song,q=$('q').value.trim();if(!q)return $('q').focus();$('qgo').disabled=true;$('lyrmsg').textContent='Searching.';
- try{const r=await findLyrics({q},s.dur);if(song!==s)return;if(r.length){wk?.terminate();cand=r;await useRecord(r[0]);if(song!==s)return;setup();fit()}else $('lyrmsg').textContent='Nothing found. Check the spelling, or paste lyrics below.'}catch{await tick();$('lyrmsg').textContent=nonet()}finally{$('qgo').disabled=false}};
+ try{const f=await lookUp(q,{},s.dur),r=f.cand;if(song!==s)return;if(f.off)throw 0;if(r.length){wk?.terminate();cand=r;await useRecord(f.pick||r[0]);if(song!==s)return;setup();fit()}else $('lyrmsg').textContent='Nothing found. Check the spelling, or paste lyrics below.'}catch{await tick();$('lyrmsg').textContent=nonet()}finally{$('qgo').disabled=false}};
 
 /* song name, artist and lyrics stored inside MP3, M4A and FLAC files */
 function readTags(ab){const u=new Uint8Array(ab),v=new DataView(ab),o={},td=(e,b)=>{try{return new TextDecoder(e).decode(b)}catch{return''}},clean=s=>s.replace(/^\uFEFF/,'').replace(/\0+$/,'').trim();
@@ -69,27 +90,25 @@ async function takeFile(f){if(!f)return;say('');loading('Reading the beat',.05);
  try{const ac=audio(),raw=await f.arrayBuffer(),tag=readTags(raw),buf=await ac.decodeAudioData(raw);if(buf.duration<8)throw{m:'That clip is too short. Use one of at least 8 seconds.'};if(buf.duration>900)throw{m:'That file is over 15 minutes. Use a single song.'};
   const ch=[];for(let i=0;i<Math.min(2,buf.numberOfChannels);i++)ch.push(buf.getChannelData(i));const an=await analyse(ch,buf.sampleRate,p=>loading('Reading the beat',.1+.8*p));
   if(an.cands.length<8)throw{m:'No clear beat in that file. Try a different song.'};
-  const nm=f.name.replace(/\.\w+$/,'').replace(/^\d+[\s._-]+/,'').replace(/_/g,' '),p=tidy(nm).split(/\s+-\s+/);
-  song={kind:'file',id:f.name+'|'+f.size,raw:f,file:buf,fname:f.name,an,src:'file',dur:buf.duration,title:tidy(tag.title)||(p.length>1?p.slice(1).join(' - '):p[0]),artist:tag.artist||(p.length>1?p[0]:''),lines:[],lyr:''};cand=[];let off=false;loading('Finding lyrics',.95);
-  try{cand=await findLyrics({title:song.title,artist:song.artist},song.dur)}catch{off=true;await tick()}
-  /* the right song, not just a similar name */
-  const near=cand.filter(x=>!x.duration||Math.abs(x.duration-song.dur)<12);if(near.length)await useRecord(near[0]);
+  loading('Finding lyrics',.95);const look=await lookUp(f.name,tag,buf.duration);cand=look.cand;const off=look.off;if(off)await tick();
+  song={kind:'file',id:f.name+'|'+f.size,raw:f,file:buf,fname:f.name,an,src:'file',dur:buf.duration,title:look.title,artist:look.artist,lines:[],lyr:''};
+  if(look.pick)await useRecord(look.pick);
    if(!song.lines.length&&tag.lyrics)useOwn(song,tag.lyrics,song.dur);
-   if(!song.lines.length){song.lyr=off?nonet():cand.length?'No version of this song matches your file\'s length. Pick one above, or wait for the transcription.':'No match in the lyrics library, so the game will transcribe your file.'}
-   song.auto=!song.timed&&!off&&!navigator.connection?.saveData;
+   if(!song.lines.length){song.lyr=off?nonet():cand.length?'Not sure which song this is. Pick one above, or wait for the transcription.':'No match in the lyrics library, so the game will transcribe your file.'}
+   song.auto=!song.timed&&!navigator.connection?.saveData;
   setup();if(song.auto){song.auto=false;transcribe()}}
  catch(x){const m=x.m||'That file can\'t be played here. Try an MP3, M4A or WAV.';if($('setup').hidden)say(m);else $('lyrmsg').textContent=m}finally{loading(null)}}
 $('file').onchange=e=>{takeFile(e.target.files[0]);e.target.value=''};
 for(const t of['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();$('drop').classList.toggle('over',t==='dragover');if(t==='drop'&&$('play').hidden)takeFile(e.dataTransfer.files[0])});
 
 /* the last few songs stay on this device (IndexedDB), with their beat and lyrics already worked out */
-const KEEP=8,db=(mode,f)=>new Promise((ok,no)=>{const r=indexedDB.open('inkriot',1);r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id'});r.result.createObjectStore('files')};r.onerror=()=>no(r.error);
+const KEEP=8,VER=2,db=(mode,f)=>new Promise((ok,no)=>{const r=indexedDB.open('inkriot',1);r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id'});r.result.createObjectStore('files')};r.onerror=()=>no(r.error);
  r.onsuccess=()=>{const d=r.result,t=d.transaction(['songs','files'],mode),q=f(t.objectStore('songs'),t.objectStore('files'));t.oncomplete=()=>{d.close();ok(q?.result)};t.onabort=()=>{d.close();no(t.error)}}});
 const savedSongs=async()=>(await db('readonly',a=>a.getAll())).sort((a,b)=>b.at-a.at);
 const forget=id=>db('readwrite',(a,b)=>{a.delete(id);b.delete(id)});
 async function keep(){const s=song;if(!s?.file)return;const{id,fname,title,artist,dur,an,lines,timed,lyr}=s;
- try{await db('readwrite',(a,b)=>{a.put({id,fname,title,artist,dur,an,lines,timed,lyr,cand:cand.slice(0,6),at:Date.now()});if(!s.kept)b.put(s.raw,id)});s.kept=true;for(const x of(await savedSongs()).slice(KEEP))await forget(x.id)}catch{/* private window or full disk: the song still plays */}}
-async function reopen(r){say('');loading('Opening your song',.4);try{const ac=audio(),raw=await db('readonly',(a,b)=>b.get(r.id)),file=await ac.decodeAudioData(await raw.arrayBuffer());cand=r.cand;song={...r,kind:'file',src:'file',raw,file,kept:true};setup();fit()}catch{say('That song couldn\'t be opened. Drop the file in again.')}finally{loading(null)}}
+ try{await db('readwrite',(a,b)=>{a.put({v:VER,id,fname,title,artist,dur,an,lines,timed,lyr,cand:cand.slice(0,6),at:Date.now()});if(!s.kept)b.put(s.raw,id)});s.kept=true;for(const x of(await savedSongs()).slice(KEEP))await forget(x.id)}catch{/* private window or full disk: the song still plays */}}
+async function reopen(r){say('');loading('Opening your song',.4);try{const ac=audio(),raw=await db('readonly',(a,b)=>b.get(r.id));if(r.v!==VER||!r.lines.length)return await takeFile(new File([raw],r.fname));const file=await ac.decodeAudioData(await raw.arrayBuffer());cand=r.cand;song={...r,kind:'file',src:'file',raw,file,kept:true};setup();fit()}catch{say('That song couldn\'t be opened. Drop the file in again.')}finally{loading(null)}}
 async function mine(){let L=[];try{L=await savedSongs()}catch{}$('mine').hidden=!L.length;$('songs').replaceChildren(...L.map((r,i)=>{const w=el('div','saved'),b=el('button'),t=el('span'),x=el('button','','✕');b.innerHTML=`<svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="${splat(0,0,31,i*5+2)}" fill="${COL[(i+3)%4]}"/><path d="M-11 -17L18 0L-11 17Z"/></svg>`;t.append(el('b','',r.title),el('small','',[r.artist,mmss(r.dur)].filter(Boolean).join(', ')));b.append(t);b.onclick=()=>reopen(r);x.setAttribute('aria-label',`Remove ${r.title}`);x.onclick=async()=>{await forget(r.id).catch(()=>{});mine()};w.append(b,x);return w}))}
 
 /* in-browser transcription (Whisper) for files with no lyrics */
@@ -107,7 +126,7 @@ async function transcribe(){const b=$('whisper'),s=song,m={set textContent(t){s.
  try{const n=Math.floor(s.file.duration*16000),oc=new OfflineAudioContext(1,n,16000),q=oc.createBufferSource();q.buffer=s.file;q.connect(oc.destination);q.start();const pcm=(await oc.startRendering()).getChannelData(0).slice();
   const w=wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
   const heard=await new Promise((ok,no)=>{/* a classic worker: module workers don't start from a file on disk */w.onerror=()=>no(new Error('load'));w.onmessage=({data:d})=>{if(d.heard)ok(d.heard);else if(d.again)m.textContent='Listening again to the parts it missed.';else if(d.err)no(new Error(d.err));else if(d.go)m.textContent='Listening to the song. This can take a few minutes.';else m.textContent=`Downloading the model: ${Math.round(d.p||0)}% of ${String(d.f).split('/').pop()}`};w.postMessage({pcm,lang:$('lang').value},[pcm.buffer])}).finally(()=>w.terminate());
-  if(s.lines.length&&!s.timed){const L=align(s.lines.filter(l=>l.text),heard);if(L){s.lines=L;s.timed=true;s.lyr='Lined up with the singing automatically.'}else s.lyr='Couldn\'t match these words to the singing, so the lines are spaced evenly.'}
+  if(s.lines.length&&!s.timed){const L=align(s.lines.filter(l=>l.text),heard);if(L){s.lines=L;s.timed=true;s.lyr='Lined up with the singing automatically.'}else s.lyr='Couldn\'t match these words to the singing. Press Check the timing to line them up yourself.'}
   else{const L=[];for(const x of heard){const g=L.at(-1);if(!g||x.t-g.end>.7||g.words.length>7||/[.?!,]$/.test(g.text)&&g.words.length>3)L.push({t:x.t,end:x.end,text:x.text,words:[x.t]});else{g.text+=' '+x.text;g.end=x.end;g.words.push(x.t)}}
    s.lines=L;s.timed=!!L.length;s.lyr=L.length?'Transcribed from your file by Whisper. Sung words can come out wrong.':'No words were heard in this file.'}s.remix=null}
  catch(x){s.lyr=shut?nonet():'Transcription couldn\'t load. Check your connection, or paste lyrics below.'}

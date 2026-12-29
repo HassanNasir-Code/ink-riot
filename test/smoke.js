@@ -28,8 +28,13 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext(devices["Pixel 7"]);
   const record = { trackName: "Test Song", artistName: "Nobody", duration: 20, syncedLyrics: "[00:03.00] one two three\n[00:06.00] four five" };
-  await context.route("**/lrclib.net/**", (r) =>
-    r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: r.request().url().includes("/api/get") ? record : [record] }));
+  let asked = 0;
+  await context.route("**/lrclib.net/**", (r) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "retry-after" };
+    // The first reply is "slow down", as the real service often says. The game must wait and ask again.
+    if (r.request().method() !== "OPTIONS" && asked++ === 0) return r.fulfill({ status: 429, headers: { ...headers, "retry-after": "1" }, json: {} });
+    return r.fulfill({ headers, json: [record] });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -42,6 +47,10 @@ try {
   });
   assert.deepEqual(times, [1, 4]);
   assert.equal(refused, null);
+
+  // Names as they come from download sites.
+  const names = ["y2mate.com - Nobody - Test Song (Official Video)-V9PVRfjEBTI-192k-1700000000.mp3", "01. Nobody - Test Song [320 kbps].mp3", "nobody-test-song.mp3"];
+  assert.deepEqual(await page.evaluate((n) => n.map((f) => nameParts(f).join("|")), names), ["Nobody|Test Song", "Nobody|Test Song", "nobody test song"]);
 
   await page.setInputFiles("#file", { name: "Nobody - Test Song.wav", mimeType: "audio/wav", buffer: wav });
   await page.waitForSelector("#setup:not([hidden])", { timeout: 60000 });
