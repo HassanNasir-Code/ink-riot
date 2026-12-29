@@ -40,6 +40,13 @@ npm test
 | `public/play.js` | Lyrics, saved songs, the song screen and the game itself |
 | `test/smoke.js` | Plays the game in a real browser and checks the main paths |
 
+## How well it listens
+
+Measured on real, freely licensed songs in December 2026:
+
+- **Tempo:** the listed speed on 79 of 92 songs, and half or double it on 6 more ([Kevin MacLeod's catalogue](https://incompetech.com)). The settings were tuned on 44 of them; on the other 48 it got 41.
+- **Lining up untimed lyrics:** 77% of lines within half a second of their published timing, across 11 songs by Jonathan Coulton and Josh Woodward. It takes a minute or two per song.
+
 ## Before sharing it widely
 
 Song lyrics belong to their rights holders. Showing them to the public needs a licence, so treat this as a personal project until that's sorted.
