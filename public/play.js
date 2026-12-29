@@ -40,9 +40,13 @@ const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').r
 function align(lines,heard){const A=[];lines.forEach((l,i)=>l.text.split(/\s+/).forEach(x=>A.push({i,k:plain(x),t:null})));const B=heard.map(x=>({t:x.t,k:plain(x.text)})),n=A.length,m=B.length,w=m+1,S=new Float32Array((n+1)*w);
  const sim=(a,b)=>!a||!b?-1:a===b?2+Math.min(a.length,6)*.15:a.length>3&&b.length>3&&(a.slice(0,3)===b.slice(0,3)||a.slice(-3)===b.slice(-3))?1:-1;
  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)S[i*w+j]=Math.max(S[(i-1)*w+j],S[i*w+j-1],S[(i-1)*w+j-1]+sim(A[i-1].k,B[j-1].k));
- let hit=0;for(let i=n,j=m;i&&j;){const v=S[i*w+j];if(v===S[(i-1)*w+j])i--;else if(v===S[i*w+j-1])j--;else{A[i-1].t=B[j-1].t;hit++;i--;j--}}
- if(hit<Math.max(3,n*.2))return null;
- let q=-1;for(let i=0;i<=n;i++)if(i===n||A[i].t!=null){for(let k=q+1;k<i;k++)A[k].t=q<0?Math.max(0,A[i].t-.3*(i-k)):i===n?A[q].t+.3*(k-q):A[q].t+(A[i].t-A[q].t)*(k-q)/(i-q);q=i}
+ for(let i=n,j=m;i&&j;){const v=S[i*w+j];if(v===S[(i-1)*w+j])i--;else if(v===S[i*w+j-1])j--;else{A[i-1].t=B[j-1].t;i--;j--}}
+ /* drop matches that no nearby match agrees with, then give the rest of the words a natural pace beside their own line */
+ const ok=A.map((x,k)=>x.t!=null&&A.some((y,q)=>q!==k&&Math.abs(q-k)<4&&y.t!=null&&(y.t-x.t)/(q-k)>.05&&(y.t-x.t)/(q-k)<1.5));A.forEach((x,k)=>{if(!ok[k])x.t=null});
+ if(ok.filter(Boolean).length<Math.max(3,n*.2))return null;
+ const pace=.32;let q=-1;for(let i=0;i<=n;i++)if(i===n||A[i].t!=null){const a=A[q],b=A[i],g=a&&b?(b.t-a.t)/(i-q):pace;
+  for(let k=q+1;k<i;k++){const x=A[k];x.t=!a?Math.max(0,b.t-pace*(i-k)):!b?a.t+pace*(k-q):g>pace*1.6&&x.i===b.i?b.t-pace*(i-k):g>pace*1.6&&x.i===a.i?a.t+pace*(k-q):a.t+g*(k-q)}q=i}
+ for(let k=1;k<n;k++)A[k].t=Math.max(A[k].t,A[k-1].t+.02);
  return lines.map((l,i)=>{const t=A.filter(x=>x.i===i).map(x=>x.t);return{t:t[0],end:t.at(-1)+.5,text:l.text,words:t}})}
 const fit=()=>{if(song.file&&!song.timed)transcribe()};
 
@@ -91,11 +95,18 @@ async function mine(){let L=[];try{L=await savedSongs()}catch{}$('mine').hidden=
 /* in-browser transcription (Whisper) for files with no lyrics */
 let wk=null;$('whisper').onclick=()=>transcribe();
 async function transcribe(){const b=$('whisper'),s=song,m={set textContent(t){s.lyr=t;if(song===s)$('lyrmsg').textContent=t}};if(!s?.file)return;wk?.terminate();b.disabled=true;m.textContent=(s.lines.length?'Lining the words up with the singing.':'Transcribing the song.')+' The first time needs a large download. You can start playing now.';
- const src=`onmessage=async e=>{try{const{pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');env.allowLocalModels=false;const p=await pipeline('automatic-speech-recognition','onnx-community/whisper-base_timestamped',{dtype:'q8',progress_callback:x=>x.status==='progress'&&postMessage({p:x.progress,f:x.file})});postMessage({go:1});const o=await p(e.data.pcm,{language:e.data.lang,task:'transcribe',return_timestamps:'word',chunk_length_s:30,stride_length_s:5});postMessage({o})}catch(x){postMessage({err:String(x)})}}`;
+ const src=`onmessage=async e=>{try{const{pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');env.allowLocalModels=false;const p=await pipeline('automatic-speech-recognition','onnx-community/whisper-base_timestamped',{dtype:'q8',progress_callback:x=>x.status==='progress'&&postMessage({p:x.progress,f:x.file})});postMessage({go:1});
+  const pcm=e.data.pcm,len=pcm.length/16000;
+  /* a word after a pause is reported as starting too early, so trust its end */
+  const listen=async(a,b)=>((await p(pcm.subarray(a*16000|0,b*16000|0),{language:e.data.lang,task:'transcribe',return_timestamps:'word',chunk_length_s:30,stride_length_s:5})).chunks||[]).map(c=>{const t=c.timestamp[0]||0,z=c.timestamp[1]??t+.4;return{t:a+Math.max(t,z-.5),end:a+z,text:c.text.trim()}}).filter(x=>x.text&&!/^[[(♪*]/.test(x.text));
+  let W=await listen(0,len);postMessage({again:1});
+  /* it can skip a whole stretch of singing: listen again to long gaps, from a slightly different place */
+  const A=[0,...W.map(x=>x.end)],B=[...W.map(x=>x.t),len];let tries=8;
+  for(let i=0;i<A.length;i++)if(B[i]-A[i]>8)for(let s=A[i];s<B[i]-3;s+=28)for(const d of[5,0]){if(tries--<1)break;const g=(await listen(Math.min(s+d,len-2),Math.min(s+d+29,B[i]+1,len))).filter(x=>x.t>=A[i]&&x.end<B[i]+.5);if(g.length>3){W=W.concat(g);break}}
+  postMessage({heard:W.sort((a,b)=>a.t-b.t)})}catch(x){postMessage({err:String(x)})}}`;
  try{const n=Math.floor(s.file.duration*16000),oc=new OfflineAudioContext(1,n,16000),q=oc.createBufferSource();q.buffer=s.file;q.connect(oc.destination);q.start();const pcm=(await oc.startRendering()).getChannelData(0).slice();
   const w=wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-  const o=await new Promise((ok,no)=>{/* a classic worker: module workers don't start from a file on disk */w.onerror=()=>no(new Error('load'));w.onmessage=({data:d})=>{if(d.o)ok(d.o);else if(d.err)no(new Error(d.err));else if(d.go)m.textContent='Listening to the song. This can take a few minutes.';else m.textContent=`Downloading the model: ${Math.round(d.p||0)}% of ${String(d.f).split('/').pop()}`};w.postMessage({pcm,lang:$('lang').value},[pcm.buffer])}).finally(()=>w.terminate());
-  const heard=(o.chunks||[]).map(c=>({t:c.timestamp[0]||0,end:c.timestamp[1]??c.timestamp[0]+.4,text:c.text.trim()})).filter(x=>x.text&&!/^[\[(♪*]/.test(x.text));
+  const heard=await new Promise((ok,no)=>{/* a classic worker: module workers don't start from a file on disk */w.onerror=()=>no(new Error('load'));w.onmessage=({data:d})=>{if(d.heard)ok(d.heard);else if(d.again)m.textContent='Listening again to the parts it missed.';else if(d.err)no(new Error(d.err));else if(d.go)m.textContent='Listening to the song. This can take a few minutes.';else m.textContent=`Downloading the model: ${Math.round(d.p||0)}% of ${String(d.f).split('/').pop()}`};w.postMessage({pcm,lang:$('lang').value},[pcm.buffer])}).finally(()=>w.terminate());
   if(s.lines.length&&!s.timed){const L=align(s.lines.filter(l=>l.text),heard);if(L){s.lines=L;s.timed=true;s.lyr='Lined up with the singing automatically.'}else s.lyr='Couldn\'t match these words to the singing, so the lines are spaced evenly.'}
   else{const L=[];for(const x of heard){const g=L.at(-1);if(!g||x.t-g.end>.7||g.words.length>7||/[.?!,]$/.test(g.text)&&g.words.length>3)L.push({t:x.t,end:x.end,text:x.text,words:[x.t]});else{g.text+=' '+x.text;g.end=x.end;g.words.push(x.t)}}
    s.lines=L;s.timed=!!L.length;s.lyr=L.length?'Transcribed from your file by Whisper. Sung words can come out wrong.':'No words were heard in this file.'}s.remix=null}

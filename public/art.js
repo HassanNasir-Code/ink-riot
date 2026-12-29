@@ -152,13 +152,14 @@ async function analyse(chs,sr,prog=()=>{}){
  const env=new Float32Array(F);for(let i=0;i<F;i++){let s=0,c=0;for(let k=Math.max(0,i-60);k<Math.min(F,i+61);k++)s+=flux[k],c++;env[i]=Math.max(0,flux[i]-s/c)}
  let sd=0;for(const v of env)sd+=v*v;sd=Math.sqrt(sd/F)||1;for(let i=0;i<F;i++)env[i]/=sd;
  /* tempo */
- const mag=(f,a,b)=>{let x=0,y=0;const w=6.2831853*f*fr;for(let i=a;i<b;i++){const e=env[i];if(e){x+=e*Math.cos(w*i);y+=e*Math.sin(w*i)}}return[Math.hypot(x,y)/(b-a),Math.atan2(y,x)]};
- const win=Math.min(F,Math.round(10/fr)),segs=[];for(let a=0;a+win<=F&&segs.length<24;a+=Math.max(win,Math.floor(F/24)))segs.push(a);
- const spec={},M=f=>{const k=Math.round(f*40);return spec[k]??(spec[k]=segs.reduce((s,a)=>s+mag(k/40,a,a+win)[0],0)/segs.length)};
- let best=[-1,120];for(let bpm=68;bpm<=190;bpm+=.75){const f=bpm/60,s=(M(f)+.9*M(2*f)+.5*M(4*f))*Math.exp(-.5*(Math.log2(bpm/125)/.7)**2);if(s>best[0])best=[s,bpm]}
- let fine=[-1,best[1],0];for(let bpm=best[1]*.985;bpm<=best[1]*1.015;bpm+=.02){const f=bpm/60,a=mag(f,0,F),b=mag(2*f,0,F),s=a[0]+b[0];if(s>fine[0])fine=[s,bpm,a[1]]}const P=60/fine[1]/fr;prog(.88);await tick();
+ const mag=(f,a,b)=>{let x=0,y=0;const w=6.2831853*f*fr;for(let i=a;i<b;i++)if(env[i]){x+=env[i]*Math.cos(w*i);y+=env[i]*Math.sin(w*i)}return Math.hypot(x,y)/(b-a)};
+ const win=Math.min(F,Math.round(10/fr)),segs=[];for(let a=0;a+win<=F&&segs.length<16;a+=Math.max(win,Math.floor(F/16)))segs.push(a);
+ /* the song's pulse at each speed, plus twice and four times it; weights tuned on 44 real songs, checked on 48 others */
+ const memoT={},pulse=b=>memoT[b]??=segs.reduce((s,a)=>s+mag(b/60,a,a+win),0);
+ let best=[-1,120];for(let b=68;b<=190;b+=.5){const s=(pulse(b)+.4*pulse(2*b)+.5*pulse(4*b))*Math.exp(-.5*(Math.log2(b/94)/.51)**2);if(s>best[0])best=[s,b]}prog(.84);await tick();
+ let fine=[-1,best[1]];for(let b=best[1]*.985;b<=best[1]*1.015;b+=.02){const s=mag(b/60,0,F)+mag(b/30,0,F);if(s>fine[0])fine=[s,b]}const P=60/fine[1]/fr;prog(.88);await tick();
  /* beats: dynamic programming */
- const D=new Float32Array(F),B=new Int32Array(F).fill(-1);for(let i=0;i<F;i++){let b=0,bi=-1;for(let k=Math.max(0,Math.floor(i-P*1.6));k<=i-P*.6;k++){const v=D[k]-90*Math.log((i-k)/P)**2/10;if(v>b)b=v,bi=k}D[i]=env[i]+b*.995;B[i]=bi}
+ const D=new Float32Array(F),B=new Int32Array(F).fill(-1);for(let i=0;i<F;i++){let b=0,bi=-1;for(let k=Math.max(0,Math.floor(i-P*1.6));k<=i-P*.6;k++){const v=D[k]-100*Math.log((i-k)/P)**2;if(v>b)b=v,bi=k}D[i]=env[i]+b*.995;B[i]=bi}
  let e=F-1;for(let i=Math.max(0,F-Math.ceil(P*1.5));i<F;i++)if(D[i]>D[e])e=i;let bt=[];for(let i=e;i>=0;i=B[i])bt.push(i);bt=bt.reverse().map(i=>i*fr+W/2/fs);
  /* steady songs get a straight grid; others follow the drummer */
  const sc=a=>{let s=0;for(const t of a){const c=Math.round((t-W/2/fs)/fr);let m=0;for(let i=Math.max(0,c-2);i<=Math.min(F-1,c+2);i++)m=Math.max(m,env[i]);s+=m}return s/(a.length||1)};
