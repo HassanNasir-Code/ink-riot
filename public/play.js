@@ -1,5 +1,10 @@
 /* ---------- songs, links, lyrics ---------- */
 let AC=null,song=null,cand=[],busyId=0;
+/* the iPhone app works offline: words come from the file itself, from pasting, or from listening on the phone */
+const APP=!!window.INK_APP;
+/* listening needs a lot of memory; if it took the page down last time, don't start it again unasked */
+const CRASHED=store.get('busy','');store.set('busy','');
+const buzz=()=>{const n=window.Capacitor?.nativePromise;n?n('Haptics','impact',{style:'LIGHT'}).catch(()=>{}):navigator.vibrate?.(8)};
 /* Phones pause a page's sound after a file picker, a call or a voice chat, and may leave it stuck. */
 const mkAC=()=>new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
 let hush=null;function loud(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
@@ -37,7 +42,7 @@ async function lookUp(fname,tag,dur){const T=bare(tag.title),A=lead(tag.artist),
   for(const x of pool.values()){const t=ws(bare(x.trackName)||x.trackName),a=ws(lead(x.artistName)),tc=part(t,known),ac=part(a,known),kc=part([...known],new Set([...t,...a,...ws(x.artistName)])),d=dur&&x.duration?Math.abs(x.duration-dur):0;
    const s=3*tc+2*ac+2*kc+(x.syncedLyrics?2:x.plainLyrics?.5:-3)+(x.hasWordSync?.5:0)+n[(x.artistName||'').toLowerCase()]/pool.size-Math.min(3,d/5),ok=tc>=.6&&(ac>=.5||kc>=.7)||tc===1&&t.length>1&&d<3,k=a.join()+'|'+t.join(),o=by.get(k);if(!o||s>o.s)by.set(k,{x,s,ok,d})}
   best=[...by.values()].sort((a,b)=>b.ok-a.ok||b.s-a.s)};
- for(const q of Q){try{add(await lrclib('search?q='+encodeURIComponent(q)))}catch{fail++;continue}
+ for(const q of APP?[]:Q){try{add(await lrclib('search?q='+encodeURIComponent(q)))}catch{fail++;continue}
   const b=best[0];if(b?.ok&&b.x.syncedLyrics&&b.d<4)break}
  const b=best.find(o=>o.ok&&(o.x.syncedLyrics||o.x.plainLyrics));return{cand:best.slice(0,8).map(o=>o.x),pick:b?.x,off:!best.length&&fail>0,title:tidy(tag.title)||P.at(-1)||fname,artist:tag.artist||(P.length>1?P[0]:'')}}
 
@@ -69,7 +74,7 @@ function align(lines,heard){const A=[];lines.forEach((l,i)=>l.text.split(/\s+/).
   for(let k=q+1;k<i;k++){const x=A[k];x.t=!a?Math.max(0,b.t-pace*(i-k)):!b?a.t+pace*(k-q):g>pace*1.6&&x.i===b.i?b.t-pace*(i-k):g>pace*1.6&&x.i===a.i?a.t+pace*(k-q):a.t+g*(k-q)}q=i}
  for(let k=1;k<n;k++)A[k].t=Math.max(A[k].t,A[k-1].t+.02);
  return lines.map((l,i)=>{const t=A.filter(x=>x.i===i).map(x=>x.t);return{t:t[0],end:t.at(-1)+.5,text:l.text,words:t}})}
-const fit=()=>{if(song.file&&!song.timed)transcribe()};
+const fit=()=>{if(song.file&&!song.timed&&song.id!==CRASHED)transcribe()};
 
 $('find').onsubmit=async e=>{e.preventDefault();const s=song,q=$('q').value.trim();if(!q)return $('q').focus();$('qgo').disabled=true;$('lyrmsg').textContent='Searching.';
  try{const f=await lookUp(q,{},s.dur),r=f.cand;if(song!==s)return;if(f.off)throw 0;if(r.length){wk?.terminate();cand=r;await useRecord(f.pick||r[0]);if(song!==s)return;setup();fit()}else $('lyrmsg').textContent='Nothing found. Check the spelling, or paste lyrics below.'}catch{await tick();$('lyrmsg').textContent=nonet()}finally{$('qgo').disabled=false}};
@@ -94,8 +99,8 @@ async function takeFile(f){if(!f)return;say('');loading('Reading the beat',.05);
   song={kind:'file',id:f.name+'|'+f.size,raw:f,file:buf,fname:f.name,an,src:'file',dur:buf.duration,title:look.title,artist:look.artist,lines:[],lyr:''};
   if(look.pick)await useRecord(look.pick);
    if(!song.lines.length&&tag.lyrics)useOwn(song,tag.lyrics,song.dur);
-   if(!song.lines.length){song.lyr=off?nonet():cand.length?'Not sure which song this is. Pick one above, or wait for the transcription.':'No match in the lyrics library, so the game will transcribe your file.'}
-   song.auto=!song.timed&&!navigator.connection?.saveData;
+   if(!song.lines.length){song.lyr=song.id===CRASHED?'Listening to this song stopped part way last time. Press Transcribe to try again, or paste lyrics below.':APP?'No words stored in this file.':off?nonet():cand.length?'Not sure which song this is. Pick one above, or wait for the transcription.':'No match in the lyrics library, so the game will transcribe your file.'}
+   song.auto=!song.timed&&song.id!==CRASHED&&!navigator.connection?.saveData;
   setup();if(song.auto){song.auto=false;transcribe()}}
  catch(x){const m=x.m||'That file can\'t be played here. Try an MP3, M4A or WAV.';if($('setup').hidden)say(m);else $('lyrmsg').textContent=m}finally{loading(null)}}
 $('file').onchange=e=>{takeFile(e.target.files[0]);e.target.value=''};
@@ -113,8 +118,8 @@ async function mine(){let L=[];try{L=await savedSongs()}catch{}$('mine').hidden=
 
 /* in-browser transcription (Whisper) for files with no lyrics */
 let wk=null;$('whisper').onclick=()=>transcribe();
-async function transcribe(){const b=$('whisper'),s=song,m={set textContent(t){s.lyr=t;if(song===s)$('lyrmsg').textContent=t}};if(!s?.file)return;wk?.terminate();b.disabled=true;m.textContent=(s.lines.length?'Lining the words up with the singing.':'Transcribing the song.')+' The first time needs a large download. You can start playing now.';
- const src=`onmessage=async e=>{try{const{pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');env.allowLocalModels=false;const p=await pipeline('automatic-speech-recognition','onnx-community/whisper-base_timestamped',{dtype:'q8',progress_callback:x=>x.status==='progress'&&postMessage({p:x.progress,f:x.file})});postMessage({go:1});
+async function transcribe(){const b=$('whisper'),s=song,m={set textContent(t){s.lyr=t;if(song===s)$('lyrmsg').textContent=t}};if(!s?.file)return;wk?.terminate();b.disabled=true;m.textContent=(s.lines.length?'Lining the words up with the singing.':'Transcribing the song.')+(APP?'':' The first time needs a large download.')+' You can start playing now.';store.set('busy',s.id);
+ const src=`onmessage=async e=>{try{const{pipeline,env}=await import('${APP?location.origin+'/lib/transformers.min.js':'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1'}');${APP?`env.allowRemoteModels=false;env.allowLocalModels=true;env.useBrowserCache=false;env.localModelPath='${location.origin}/models/';env.backends.onnx.wasm.wasmPaths='${location.origin}/lib/';`:'env.allowLocalModels=false;'}const p=await pipeline('automatic-speech-recognition','onnx-community/whisper-base_timestamped',{dtype:'q8',progress_callback:x=>x.status==='progress'&&postMessage({p:x.progress,f:x.file})});postMessage({go:1});
   const pcm=e.data.pcm,len=pcm.length/16000;
   /* a word after a pause is reported as starting too early, so trust its end */
   const listen=async(a,b)=>((await p(pcm.subarray(a*16000|0,b*16000|0),{language:e.data.lang,task:'transcribe',return_timestamps:'word',chunk_length_s:30,stride_length_s:5})).chunks||[]).map(c=>{const t=c.timestamp[0]||0,z=c.timestamp[1]??t+.4;return{t:a+Math.max(t,z-.5),end:a+z,text:c.text.trim()}}).filter(x=>x.text&&!/^[[(♪*]/.test(x.text));
@@ -125,11 +130,12 @@ async function transcribe(){const b=$('whisper'),s=song,m={set textContent(t){s.
   postMessage({heard:W.sort((a,b)=>a.t-b.t)})}catch(x){postMessage({err:String(x)})}}`;
  try{const n=Math.floor(s.file.duration*16000),oc=new OfflineAudioContext(1,n,16000),q=oc.createBufferSource();q.buffer=s.file;q.connect(oc.destination);q.start();const pcm=(await oc.startRendering()).getChannelData(0).slice();
   const w=wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-  const heard=await new Promise((ok,no)=>{/* a classic worker: module workers don't start from a file on disk */w.onerror=()=>no(new Error('load'));w.onmessage=({data:d})=>{if(d.heard)ok(d.heard);else if(d.again)m.textContent='Listening again to the parts it missed.';else if(d.err)no(new Error(d.err));else if(d.go)m.textContent='Listening to the song. This can take a few minutes.';else m.textContent=`Downloading the model: ${Math.round(d.p||0)}% of ${String(d.f).split('/').pop()}`};w.postMessage({pcm,lang:$('lang').value},[pcm.buffer])}).finally(()=>w.terminate());
+  const heard=await new Promise((ok,no)=>{/* a classic worker: module workers don't start from a file on disk */w.onerror=()=>no(new Error('load'));w.onmessage=({data:d})=>{if(d.heard)ok(d.heard);else if(d.again)m.textContent='Listening again to the parts it missed.';else if(d.err)no(new Error(d.err));else if(d.go)m.textContent='Listening to the song. This can take a few minutes.';else m.textContent=APP?'Getting ready to listen.':`Downloading the model: ${Math.round(d.p||0)}% of ${String(d.f).split('/').pop()}`};w.postMessage({pcm,lang:$('lang').value},[pcm.buffer])}).finally(()=>w.terminate());
   if(s.lines.length&&!s.timed){const L=align(s.lines.filter(l=>l.text),heard);if(L){s.lines=L;s.timed=true;s.lyr='Lined up with the singing automatically.'}else s.lyr='Couldn\'t match these words to the singing. Press Check the timing to line them up yourself.'}
   else{const L=[];for(const x of heard){const g=L.at(-1);if(!g||x.t-g.end>.7||g.words.length>7||/[.?!,]$/.test(g.text)&&g.words.length>3)L.push({t:x.t,end:x.end,text:x.text,words:[x.t]});else{g.text+=' '+x.text;g.end=x.end;g.words.push(x.t)}}
    s.lines=L;s.timed=!!L.length;s.lyr=L.length?'Transcribed from your file by Whisper. Sung words can come out wrong.':'No words were heard in this file.'}s.remix=null}
- catch(x){s.lyr=shut?nonet():'Transcription couldn\'t load. Check your connection, or paste lyrics below.'}
+ catch(x){s.lyr=shut?nonet():APP?'Listening didn\'t work on this phone. You can paste lyrics below.':'Transcription couldn\'t load. Check your connection, or paste lyrics below.'}
+ if(store.get('busy','')===s.id)store.set('busy','');
  b.disabled=false;if(song!==s)return;if(!$('setup').hidden)setup();else if(G&&G.src!=='remix'&&s.lines.length){G.lines=timed(s.lines);G.line=-2;shown=''}}
 
 /* ---------- setup screen ---------- */
@@ -147,7 +153,7 @@ $('hear').onclick=async()=>{if(pv)return unhear();const s=song;$('hear').disable
  node.onended=()=>{if(pv?.node===node)unhear()};$('hear').textContent='Stop';$('heartip').hidden=false;$('heartip').textContent='Words early or late? Tap a line at the moment you hear it.';box.classList.add('live')};
 $('lyrprev').onclick=e=>{if(!pv)return;const i=[...$('lyrprev').children].indexOf(e.target.closest('p'));if(i<0)return;const was=getLo();setLo(pv.L[i].t-(pv.at()-.15));const d=getLo()-was;$('heartip').textContent=Math.abs(d)<.1?'That line is already in time.':`Moved the words ${Math.abs(d).toFixed(1)} seconds ${d>0?'earlier':'later'}. Tap again any time.`};
 function setup(){unhear();show('setup');$('s-title').textContent=song.title;$('s-artist').textContent=[song.artist||(song.kind==='orig'?song.feel:''),song.dur?mmss(song.dur):'',song.an?'about '+Math.round(song.an.bpm)+' beats a minute':song.kind==='orig'?song.bpm+' beats a minute':''].filter(Boolean).join(' / ');
- $('b-src').hidden=$('find').hidden=song.kind==='orig';if(song.src)setv('src',song.src);
+ $('b-src').hidden=song.kind==='orig';$('find').hidden=APP||song.kind==='orig';if(song.src)setv('src',song.src);
  $('b-ver').hidden=cand.length<2||song.kind==='orig';$('versions').replaceChildren(...cand.slice(0,6).map((x,i)=>{const l=el('label','opt'),r=el('input');r.type='radio';r.name='ver';r.checked=x.artistName===song.artist&&tidy(x.trackName)===song.title;r.onchange=async()=>{const s=song;await useRecord(x);if(song===s){setup();fit()}};l.append(r,document.createTextNode(tidy(x.trackName)),el('small','',x.artistName+(x.syncedLyrics?'':', untimed')));return l}));
  $('lyrmsg').textContent=song.lyr||'';const L=song.lines.filter(l=>l.text);$('lyrprev').replaceChildren(...(L.length?L.map(l=>el('p','',l.text)):[el('p','no','No lyrics yet')]));$('wbox').hidden=!song.file;$('hear').hidden=!song.file||!L.length;$('filelab').textContent='My audio file: '+song.fname;how();keep()}
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -206,7 +212,7 @@ const lineY=()=>VH*.83,notePos=n=>G.mode==='tiles'?[(n.l+.5)*VW/4,lineY()]:[n.x*
 function judge(n,e){const a=Math.abs(e),j=a<WIN[0]?0:a<WIN[1]?1:2;n.done=1;G.errs.push(e);G.n[j]++;G.judged++;G.acc+=[1,.65,.3][j];G.combo++;G.max=Math.max(G.max,G.combo);const mul=Math.min(4,1+Math.floor(G.combo/15))*(G.fever>0?2:1);G.score+=[300,180,80][j]*mul;
  if(G.fever<=0){G.ink+=[2.6,1.5,.5][j]*[1.9,1.15,.8][G.d];if(G.ink>=100){G.fever=10;G.ink=100;$('play').classList.add('fever');word(VW/2,VH*.5,'インク暴動!',COL[0],Math.min(58,VW/7.5))}}
  const[x,y]=notePos(n),c=COL[n.l];if(j<2)burst(x,y,c,j===0);if(j===0&&(G.combo%8===0||n.ch))word(x,y-70,SFX[Math.random()*6|0],c,38);else word(x,y-58,['Perfect','Great','Late'][j]==='Late'?(e<0?'Early':'Late'):['Perfect','Great'][j],j?'#fff':c,20);
- if(j===0&&G.fever>0&&!calm)G.shake=5;click();navigator.vibrate?.(8);hud()}
+ if(j===0&&G.fever>0&&!calm)G.shake=5;click();buzz();hud()}
 function miss(n){n.done=2;G.n[3]++;G.judged++;if(G.combo>9){const[x,y]=notePos(n);word(x,y-50,'スカッ','#fff',30)}G.combo=0;G.missT=now();if(G.fever<=0)G.ink=Math.max(0,G.ink-6);hud()}
 function hud(){$('score').textContent=G.score.toLocaleString();$('mbar').style.width=(G.fever>0?G.fever*10:G.ink)+'%';$('mlab').textContent=G.fever>0?'Riot! Double score':'Ink'}
 function press(l){if(G?.state!=='play')return;G.down[l]=1;const t=jnow();let b=null,bd=WIN[2];for(let i=G.i0;i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>.2)break;if(n.done||n.l!==l)continue;const d=Math.abs(n.t-t);if(d<bd){bd=d;b=n;break}}if(b){judge(b,t-b.t);if(b.len)G.hold[l]=b}}

@@ -50,3 +50,16 @@ Measured on real, freely licensed songs in December 2026:
 ## Before sharing it widely
 
 Song lyrics belong to their rights holders. Showing them to the public needs a licence, so treat this as a personal project until that's sorted.
+
+## The iPhone app
+
+`app/` wraps the same game as an iPhone app with [Capacitor](https://capacitorjs.com). `app/build.js` copies `public/`, packs in the fonts, libraries and speech model, and changes a few words. The app never contacts the internet: lyrics come from the song file, from pasting, or from listening on the phone. It leaves out the LRCLIB search because those lyrics aren't licensed for use in a store app.
+
+```
+cd app
+npm ci              # needs Node 24
+npm run build       # makes www/ and updates the Xcode project
+npm test            # plays the packed app with the internet cut off
+```
+
+Every push builds it on a Mac, tests it in Safari's engine and runs it in an iPhone simulator (`.github/workflows/ios.yml`). To open it yourself, use `app/ios/App/App.xcodeproj` in Xcode 26 or later.

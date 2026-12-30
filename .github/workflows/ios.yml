@@ -1,0 +1,55 @@
+# Builds the iPhone app on a Mac, tests it in Safari's engine, then runs it in an iPhone simulator.
+name: iPhone app
+on:
+  push:
+    paths: ["app/**", "public/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Make a spoken recording to test with
+        run: say -o "$RUNNER_TEMP/words.wav" --data-format=LEI16@22050 "Take your yellow umbrella and walk along the river. The morning train is leaving at seven. Bring the letters home before the summer rain begins to fall."
+      - run: npm run build
+      - run: npx playwright install webkit
+      - name: Play the packed app in Safari's engine
+        run: node test.js webkit "$RUNNER_TEMP/words.wav"
+      - name: Build the app for iPhone, without signing
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: App size
+        run: du -sh "$RUNNER_TEMP"/device/Build/Products/Release-iphoneos/App.app
+      - name: Build the self-playing test copy
+        run: |
+          SELFTEST="$RUNNER_TEMP/words.wav" npm run build
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Run it in an iPhone simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for r,d in json.load(sys.stdin)['devices'].items() if 'iOS' in r for x in d if 'iPhone' in x['name']))")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch --console-pty "$id" com.hassannasir.inkriot > run.log 2>&1 &
+          for i in $(seq 90); do sleep 8; [ "$i" = 1 ] && xcrun simctl io "$id" screenshot shot-start.png; grep -qE "SELFTEST (ok|FAIL)" run.log && break; done
+          xcrun simctl io "$id" screenshot shot-play.png
+          grep SELFTEST run.log || tail -50 run.log
+          grep -q "SELFTEST ok" run.log || { echo "::error::$(grep SELFTEST run.log | tail -4 | tr '\n' ' ')"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-screens
+          path: |
+            app/shot-*.png
+            app/run.log

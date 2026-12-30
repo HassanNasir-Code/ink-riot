@@ -1,0 +1,23 @@
+{
+  "name": "ink-riot-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js && cap sync ios",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.1",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@fontsource/dela-gothic-one": "6.0.1",
+    "@fontsource/zen-kaku-gothic-new": "6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "playwright": "1.63.0"
+  }
+}
